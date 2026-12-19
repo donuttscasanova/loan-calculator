@@ -34,7 +34,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 th,td{padding:5px 8px;text-align:right;white-space:nowrap}th:first-child,td:first-child,td.nt{text-align:center}
 thead th{position:sticky;top:0;background:var(--pa);border-bottom:2px solid var(--ln);z-index:1}
 tbody tr:nth-child(even){background:var(--rule)}tbody tr.ov{background:var(--hi)}
-td input{width:110px;margin:0;padding:5px 8px;text-align:right}td.nt{color:var(--er);font-size:.82rem}
+td input{width:118px;margin:0;padding:5px 8px;text-align:right}td.nt{color:var(--er);font-size:.82rem}
 .note{color:var(--mu);font-size:.85rem;margin-top:12px}
 [hidden]{display:none!important}
 </style>
@@ -50,7 +50,9 @@ td input{width:110px;margin:0;padding:5px 8px;text-align:right}td.nt{color:var(-
   <label>ยอดสินเชื่อ (บาท)<input id="principal" inputmode="decimal"></label>
   <label><span id="rl">อัตราดอกเบี้ย (% ต่อปี)</span><input id="rate" inputmode="decimal"></label>
   <label>ระยะเวลาตามสัญญา<span class="inline"><input id="term" inputmode="decimal" aria-label="ระยะเวลา"><select id="unit" aria-label="หน่วย"><option value="y">ปี</option><option value="m">เดือน</option></select></span></label>
-  <label id="fw" hidden>ระยะเวลาช่วง Fixed (หน่วยเดียวกับระยะเวลาสัญญา)<input id="fixedv" inputmode="decimal"></label>
+  <label id="fw" hidden>ระยะเวลาช่วง Fixed (ไม่บังคับ หน่วยเดียวกับระยะเวลาสัญญา)<input id="fixedv" inputmode="decimal"></label>
+  <label id="mw">วิธีคิดดอกเบี้ย<select id="method"><option value="m">รายเดือน (เรต ÷ 12)</option><option value="d">รายวัน (ตามวันที่ชำระจริง ÷ 365)</option></select></label>
+  <label id="lw" hidden>วันที่เริ่มสัญญา (วันรับเงินกู้)<input id="loand" type="date"></label>
   <label>ค่างวดตามสัญญา (บาท)<input id="inst" inputmode="decimal" placeholder="ว่าง = คำนวณให้"></label>
   <label>วันที่ครบกำหนดงวดแรก<input id="start" type="date"></label>
  </div>
@@ -68,8 +70,8 @@ td input{width:110px;margin:0;padding:5px 8px;text-align:right}td.nt{color:var(-
  </div>
  <div class="card">
   <div class="ex"><button type="button" id="csv">ดาวน์โหลด CSV</button><button type="button" id="reset">ล้างข้อมูลทั้งหมด</button></div>
-  <div class="tw"><table><thead><tr><th>งวด</th><th>วันที่</th><th>เรต %</th><th>ยอดต้นงวด</th><th>ค่างวด/จ่ายจริง</th><th>เข้าดอกเบี้ย</th><th>เข้าเงินต้น</th><th>ยอดคงเหลือ</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
-  <p class="note">แถวที่ไฮไลต์คืองวดที่คุณแก้ยอดจ่าย ดอกเบี้ยคิดเป็นรายเดือน (ยอดต้นงวด × เรต ÷ 12) ธนาคารบางแห่งคิดตามจำนวนวันจริง ตัวเลขอาจต่างจากใบแจ้งหนี้เล็กน้อย ให้ยึดตัวเลขของผู้ให้สินเชื่อเป็นหลัก</p>
+  <div class="tw"><table><thead><tr><th>งวด</th><th>วันที่ชำระ</th><th>เรต %</th><th>ยอดต้นงวด</th><th>ค่างวด/จ่ายจริง</th><th>เข้าดอกเบี้ย</th><th>เข้าเงินต้น</th><th>ยอดคงเหลือ</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+  <p class="note">แถวที่ไฮไลต์คืองวดที่คุณแก้ข้อมูล วิธีรายเดือนคิดดอกเบี้ยจากยอดต้นงวด × เรต ÷ 12 โดยวันที่ที่แก้ไม่มีผลต่อดอกเบี้ย ถ้าผู้ให้สินเชื่อคิดตามจำนวนวันจริง ให้เลือกวิธีรายวัน ตัวเลขอาจต่างจากใบแจ้งหนี้เล็กน้อย ให้ยึดตัวเลขของผู้ให้สินเชื่อเป็นหลัก</p>
  </div>
 </section>
 </main>
@@ -83,48 +85,55 @@ const pmt=(b,r,n)=>r===0?b/n:b*r/(1-Math.pow(1+r,-n));
 function nper(b,r,p){if(r===0)return b/p;const x=1-r*b/p;if(x<=0)throw new LE('ค่างวดน้อยกว่าหรือเท่ากับดอกเบี้ย เมื่อใช้เรตใหม่ — กรอกค่างวดใหม่ให้สูงขึ้น');return -Math.log(x)/Math.log(1+r)}
 
 const KEY='loan-contract-v1';
-let S={type:'fixed',fixedVal:0,principal:45000,rate:10,termVal:36,unit:'m',inst:0,start:'',rates:{},pays:{}};
+let S={method:'m',loanDate:'',dates:{},type:'fixed',fixedVal:0,principal:45000,rate:10,termVal:36,unit:'m',inst:0,start:'',rates:{},pays:{}};
 try{const t=localStorage.getItem(KEY);if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}
 
-function setForm(){$('type').value=S.type;$('fixedv').value=S.fixedVal||'';$('principal').value=S.principal;$('rate').value=S.rate;$('term').value=S.termVal;$('unit').value=S.unit;$('inst').value=S.inst||'';$('start').value=S.start}
-function readForm(){const g=id=>$(id).value.trim().replace(/,/g,'');S.type=$('type').value;S.fixedVal=g('fixedv')===''?0:Number(g('fixedv'));
+function setForm(){$('method').value=S.method;$('loand').value=S.loanDate;$('type').value=S.type;$('fixedv').value=S.fixedVal||'';$('principal').value=S.principal;$('rate').value=S.rate;$('term').value=S.termVal;$('unit').value=S.unit;$('inst').value=S.inst||'';$('start').value=S.start}
+function readForm(){S.method=$('method').value;S.loanDate=$('loand').value;const g=id=>$(id).value.trim().replace(/,/g,'');S.type=$('type').value;S.fixedVal=g('fixedv')===''?0:Number(g('fixedv'));
  S.principal=Number(g('principal'));S.rate=Number(g('rate'));S.termVal=Number(g('term'));S.unit=$('unit').value;S.inst=g('inst')===''?0:Number(g('inst'));S.start=$('start').value}
 
-function ctx(){const T=S.type,mult=S.unit==='y'?12:1,fm=T==='hybrid'?Math.round(S.fixedVal*mult*1e6)/1e6:0;return{T,flat:T==='flat',fm,canRate:m=>m>1&&(T==='floating'||(T==='hybrid'&&m>fm))}}
-function ui(){const T=S.type;$('fw').hidden=T!=='hybrid';
- $('rl').textContent=T==='hybrid'?'อัตราดอกเบี้ยช่วง Fixed (% ต่อปี)':T==='flat'?'อัตรา Flat (% ต่อปี)':'อัตราดอกเบี้ย (% ต่อปี)';
- $('hint').textContent={fixed:'เรตคงที่ตลอดสัญญา ช่อง "ค่างวด/จ่ายจริง" ใส่เฉพาะงวดที่จ่ายไม่เท่าค่างวด เช่น โป๊ะเพิ่ม เว้นว่างถือว่าจ่ายตามค่างวด',floating:'แก้ช่อง "เรต %" ในตารางตั้งแต่งวดที่ 2 เมื่อเรตเปลี่ยน ระบบใช้เรตใหม่ต่อไปทุกงวดและคำนวณค่างวดใหม่ให้ ช่อง "ค่างวด/จ่ายจริง" ใส่เฉพาะงวดที่จ่ายไม่เท่าค่างวด',hybrid:'ใส่เรตช่วง Fixed และความยาวช่วง Fixed แล้วแก้ช่อง "เรต %" ในตารางตั้งแต่งวดที่เริ่ม Floating ระบบคำนวณค่างวดใหม่ให้',flat:'Flat Rate: ดอกเบี้ยต่องวดคงที่ตลอดสัญญา การจ่ายเพิ่มลดเงินต้นแต่ไม่ลดดอกเบี้ยต่องวด ถ้าปิดบัญชีก่อนกำหนดให้ยึดยอดปิดบัญชีที่ผู้ให้สินเชื่อแจ้ง'}[T]}
-function sim(n,use){const{T,flat,fm,canRate}=ctx();
- const fin=Number.isFinite;
+const D=864e5,pd=t=>{const[y,m,d]=t.split('-').map(Number);return Date.UTC(y,m-1,d)};
+const iso=t=>new Date(t).toISOString().slice(0,10);
+const fmt=t=>{if(!t)return'';const[y,m,d]=t.split('-');return d+'/'+m+'/'+(+y+543)};
+function parseD(t){const x=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(t.trim());if(!x)return null;let y=+x[3];if(y>2400)y-=543;const d=+x[1],m=+x[2],u=Date.UTC(y,m-1,d),o=new Date(u);return o.getUTCMonth()===m-1&&o.getUTCDate()===d?iso(u):null}
+function dueISO(m){if(!S.start)return'';const[y,mo,d]=S.start.split('-').map(Number);if(!y)return'';return iso(Date.UTC(y,mo-2+m,Math.min(d,new Date(Date.UTC(y,mo-1+m,0)).getUTCDate())))}
+const eff=m=>S.dates[m]||dueISO(m);
+function ctx(){const T=S.type,mult=S.unit==='y'?12:1;return{T,flat:T==='flat',fm:T==='hybrid'&&S.fixedVal?Math.round(S.fixedVal*mult*1e6)/1e6:0,daily:S.method==='d'&&T!=='flat'}}
+function ui(){const T=S.type,fl=T==='flat';$('fw').hidden=T!=='hybrid';$('mw').hidden=fl;$('lw').hidden=fl||S.method!=='d';
+ $('rl').textContent=T==='hybrid'?'อัตราดอกเบี้ยช่วง Fixed (% ต่อปี)':fl?'อัตรา Flat (% ต่อปี)':'อัตราดอกเบี้ย (% ต่อปี)';
+ $('hint').textContent='ทุกช่องในตารางแก้ได้: วันที่ชำระ เรต % และค่างวด/จ่ายจริง งวดไหนไม่แก้ถือว่าเป็นไปตามสัญญา เรตที่แก้จะใช้ต่อไปทุกงวดและระบบคำนวณค่างวดใหม่ให้'+({hybrid:' (ช่วง Fixed ใส่เพื่อแสดงป้ายตอนเริ่ม Floating)',flat:' ใน Flat Rate ดอกเบี้ยต่องวดคงที่ การจ่ายเพิ่มลดเงินต้นแต่ไม่ลดดอกเบี้ยต่องวด ปิดบัญชีก่อนกำหนดให้ยึดยอดที่ผู้ให้สินเชื่อแจ้ง'}[T]||'')+(!fl&&S.method==='d'?' วิธีรายวัน: ดอกเบี้ย = ยอดคงเหลือ × เรต × จำนวนวันนับจากวันชำระงวดก่อน ÷ 365 จ่ายเร็วดอกเบี้ยน้อยลง':'')}
+function sim(n,use){
+ const{T,flat,fm,daily}=ctx(),fin=Number.isFinite;
  if(!fin(S.principal)||S.principal<=0)throw new LE('เงินต้นต้องมากกว่า 0');
  if(!Number.isInteger(n)||n<=0||n>1200)throw new LE('ระยะเวลาต้องเป็นจำนวนเต็มเดือน ตั้งแต่ 1 ถึง 1200 (เช่น 2.5 ปี = 30 เดือน)');
  if(!fin(S.rate)||S.rate<0||S.rate>100)throw new LE('อัตราดอกเบี้ยต้องอยู่ระหว่าง 0 – 100% ต่อปี');
  if(!fin(S.inst)||S.inst<0)throw new LE('ค่างวดตามสัญญาต้องมากกว่า 0');
- if(T==='hybrid'&&(!Number.isInteger(fm)||fm<=0||fm>=n))throw new LE('ระยะเวลาช่วง Fixed ต้องเป็นจำนวนเต็มเดือนที่มากกว่า 0 และสั้นกว่าระยะเวลาสัญญา');
- for(const[k,v]of Object.entries(S.rates))if(canRate(+k)&&(!fin(v)||v<0||v>100))throw new LE('เรตที่แก้ในตารางต้องเป็นตัวเลขระหว่าง 0 – 100%');
+ if(fm&&(!Number.isInteger(fm)||fm<=0||fm>=n))throw new LE('ระยะเวลาช่วง Fixed ต้องเป็นจำนวนเต็มเดือนที่มากกว่า 0 และสั้นกว่าระยะเวลาสัญญา');
+ for(const v of Object.values(S.rates))if(!fin(v)||v<0||v>100)throw new LE('เรตที่แก้ในตารางต้องเป็นตัวเลขระหว่าง 0 – 100%');
  for(const v of Object.values(S.pays))if(!fin(v)||v<0)throw new LE('ยอดจ่ายจริงต้องเป็นตัวเลขที่ไม่ติดลบ');
- let bal=rd(S.principal),rate=S.rate,mr=rate/1200,prev=mr;
- const p0=rd(bal/n),TI=rd(bal*rate/100*n/12);
- let plan=S.inst>0?rd(S.inst):flat?rd((bal+TI)/n):rd(pmt(bal,mr,n));
- const ip=rd(plan-p0),fi=flat?ip:rd(bal*mr);
+ if(daily&&(!S.loanDate||!S.start))throw new LE('วิธีรายวันต้องกรอก "วันที่เริ่มสัญญา" และ "วันที่ครบกำหนดงวดแรก"');
+ const P=rd(S.principal),p0=rd(P/n),flatIp=r=>rd(P*r/1200);
+ let bal=P,rate=S.rates[1]??S.rate,mr=rate/1200,prev=mr,pDate=S.loanDate?pd(S.loanDate):0;
+ let plan=S.inst>0?rd(S.inst):flat?rd(p0+flatIp(rate)):rd(pmt(bal,mr,n));
+ let ip=flat?rd(plan-p0):0;const fi=flat?ip:rd(bal*mr);
  if(flat&&ip<0)throw new LE('ค่างวดต้องไม่น้อยกว่าเงินต้นเฉลี่ยต่องวด ('+f(p0)+' บาท)');
  if(plan<=fi)throw new LE('ค่างวด '+f(plan)+' บาท น้อยกว่าหรือเท่ากับดอกเบี้ยงวดแรก '+f(fi)+' บาท เงินต้นจะไม่ลดลง');
  const rows=[];
  for(let m=1;bal>0;m++){
   if(m>1200)throw new LE('ปิดหนี้ไม่ได้ภายใน 100 ปี — ยอดจ่ายต่ำเกินไป');
-  if(canRate(m)&&S.rates[m]!==undefined){rate=S.rates[m];mr=rate/1200;if(mr!==prev)plan=rd(pmt(bal,mr,nper(bal,prev,plan)))}
+  if(m>1&&S.rates[m]!==undefined){rate=S.rates[m];mr=rate/1200;if(mr!==prev){if(flat){ip=flatIp(rate);plan=rd(p0+ip)}else plan=rd(pmt(bal,mr,nper(bal,prev,plan)))}}
   prev=mr;
-  const it=flat?ip:rd(bal*mr),ov=use&&S.pays[m]!==undefined;
+  const dm=use?eff(m):dueISO(m),ov=use&&S.pays[m]!==undefined;
+  let it;
+  if(daily){const c=pd(dm),days=(c-pDate)/D;if(days<0)throw new LE('งวดที่ '+m+': วันที่ชำระต้องไม่ก่อนวันที่ของงวดก่อนหน้า (หรือวันเริ่มสัญญา)');it=rd(bal*rate/100*days/365);pDate=c}
+  else it=flat?ip:rd(bal*mr);
   let pay=ov?rd(S.pays[m]):plan,note='';
   if(pay>=bal+it||(!ov&&m===n&&bal+it-pay<(flat?Math.max(1,n*0.01):1))){pay=rd(bal+it);note='ปิดหนี้แล้ว'}
   else if(pay<it)note='ไม่พอดอกเบี้ย';
-  if(!note&&T==='hybrid'&&m===fm+1)note='เริ่ม Floating';
+  if(!note&&T==='hybrid'&&fm&&m===fm+1)note='เริ่ม Floating';
   const pr=rd(pay-it),cl=rd(bal-pr);
-  rows.push({m,rate,open:bal,plan,pay,it,pr,cl,ov,note});bal=cl}
+  rows.push({m,rate,open:bal,plan,pay,it,pr,cl,ov:use&&(S.pays[m]!==undefined||S.rates[m]!==undefined||S.dates[m]!==undefined),note,date:dm});bal=cl}
  return rows}
-
-function dt(m){if(!S.start)return'';const[y,mo,d]=S.start.split('-').map(Number);if(!y)return'';
- return new Date(y,mo-2+m,Math.min(d,new Date(y,mo-1+m,0).getDate())).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})}
 
 let ROWS=[];
 function render(){
@@ -135,7 +144,7 @@ function render(){
   const n=Math.round(S.termVal*(S.unit==='y'?12:1)*1e6)/1e6;
   ROWS=sim(n,true);const base=sim(n,false);
   er.style.display='none';$('out').hidden=false;
-  const cx=ctx(),sum=k=>rd(ROWS.reduce((s,r)=>s+r[k],0)),ti=sum('it'),paid=sum('pay'),bi=rd(base.reduce((s,r)=>s+r.it,0));
+  const sum=k=>rd(ROWS.reduce((s,r)=>s+r[k],0)),ti=sum('it'),paid=sum('pay'),bi=rd(base.reduce((s,r)=>s+r.it,0));
   $('pay').innerHTML=f(ROWS[0].plan)+' <small>บาท/เดือน (ค่างวดตามสัญญา)</small>';
   $('payNote').textContent='ปิดหนี้ที่งวด '+ROWS.length+(ROWS.length<n?' (เร็วกว่าสัญญา '+(n-ROWS.length)+' งวด)':ROWS.length>n?' (เกินสัญญา '+(ROWS.length-n)+' งวด)':' (ตามสัญญา)');
   const pp=S.principal/(S.principal+ti)*100;
@@ -144,7 +153,8 @@ function render(){
   const d=[['ยอดชำระรวมทั้งหมด',f(paid)+' บาท'],['ดอกเบี้ยรวมทั้งหมด',f(ti)+' บาท']];
   if(bi!==ti||base.length!==ROWS.length)d.push(['ดอกเบี้ยถ้าจ่ายตามค่างวดล้วน',f(bi)+' บาท'],['ประหยัดดอกเบี้ยจากที่แก้ยอดจ่าย',f(bi-ti)+' บาท']);
   $('sum').innerHTML=d.map(([x,y])=>'<div><dt>'+x+'</dt><dd>'+y+'</dd></div>').join('');
-  $('tb').innerHTML=ROWS.map(r=>'<tr class="'+(r.ov?'ov':'')+'"><td>'+r.m+'</td><td>'+dt(r.m)+'</td><td>'+(!cx.canRate(r.m)?r.rate.toFixed(2):'<input data-k="r" data-m="'+r.m+'" inputmode="decimal" value="'+(S.rates[r.m]??'')+'" placeholder="'+r.rate+'" aria-label="เรตงวดที่ '+r.m+'">')+'</td><td>'+f(r.open)+'</td><td><input data-k="p" data-m="'+r.m+'" inputmode="decimal" value="'+(S.pays[r.m]??'')+'" placeholder="'+f(r.pay)+'" aria-label="ยอดจ่ายงวดที่ '+r.m+'"></td><td>'+f(r.it)+'</td><td>'+f(r.pr)+'</td><td>'+f(r.cl)+'</td><td class="nt">'+r.note+'</td></tr>').join('');
+  $('tb').innerHTML=ROWS.map(r=>{const q=(k,v,ph,w)=>'<input data-k="'+k+'" data-m="'+r.m+'" inputmode="decimal" value="'+v+'" placeholder="'+ph+'" aria-label="'+w+' งวดที่ '+r.m+'">';
+   return'<tr class="'+(r.ov?'ov':'')+'"><td>'+r.m+'</td><td>'+q('d',fmt(r.date),'วว/ดด/ปปปป','วันที่ชำระ')+'</td><td>'+q('r',S.rates[r.m]??'',r.rate,'เรต')+'</td><td>'+f(r.open)+'</td><td>'+q('p',S.pays[r.m]??'',f(r.pay),'ยอดจ่าย')+'</td><td>'+f(r.it)+'</td><td>'+f(r.pr)+'</td><td>'+f(r.cl)+'</td><td class="nt">'+r.note+'</td></tr>'}).join('');
   if(fk){const el=document.querySelector('[data-k="'+fk[0]+'"][data-m="'+fk[1]+'"]');if(el){el.focus();try{el.setSelectionRange(fk[2],fk[2])}catch(e){}}}
  }catch(x){
   if(!(x instanceof LE))throw x;
@@ -152,14 +162,19 @@ function render(){
  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 $('form').addEventListener('input',render);
-$('tb').addEventListener('input',e=>{const t=e.target,m=+t.dataset.m,v=t.value.trim().replace(/,/g,''),o=t.dataset.k==='r'?S.rates:S.pays;
+$('tb').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(k==='d')return;const m=+t.dataset.m,v=t.value.trim().replace(/,/g,''),o=k==='r'?S.rates:S.pays;
  if(v==='')delete o[m];else o[m]=Number(v);render()});
+$('tb').addEventListener('change',e=>{const t=e.target;if(t.dataset.k!=='d')return;const m=+t.dataset.m,v=t.value.trim(),p=parseD(v);
+ if(v===''||(p&&p===dueISO(m)))delete S.dates[m];
+ else if(!p)alert('วันที่ไม่ถูกต้อง ใช้รูปแบบ วว/ดด/ปปปป เช่น 25/12/2569');
+ else S.dates[m]=p;
+ render()});
 $('csv').onclick=()=>{if(!ROWS.length)return;
  const h=['งวดที่','วันที่','เรต(%)','ยอดต้นงวด','ค่างวด/จ่ายจริง','เข้าดอกเบี้ย','เข้าเงินต้น','ยอดคงเหลือ'];
- const t='\ufeff'+[h,...ROWS.map(r=>[r.m,dt(r.m),r.rate,r.open,r.pay,r.it,r.pr,r.cl])].map(l=>l.join(',')).join('\r\n');
+ const t='\ufeff'+[h,...ROWS.map(r=>[r.m,fmt(r.date),r.rate,r.open,r.pay,r.it,r.pr,r.cl])].map(l=>l.join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download='contract-schedule.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('reset').onclick=()=>{if(confirm('ล้างข้อมูลสัญญาและยอดจ่ายทั้งหมด?')){
- S={type:'fixed',fixedVal:0,principal:'',rate:'',termVal:'',unit:'y',inst:0,start:'',rates:{},pays:{}};
+ S={method:'m',loanDate:'',dates:{},type:'fixed',fixedVal:0,principal:'',rate:'',termVal:'',unit:'y',inst:0,start:'',rates:{},pays:{}};
  try{localStorage.removeItem(KEY)}catch(e){}
  setForm();render();$('principal').focus()}};
 setForm();render();
