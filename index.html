@@ -37,12 +37,27 @@ tbody tr:nth-child(even){background:var(--rule)}tbody tr.ov{background:var(--hi)
 td input{width:118px;margin:0;padding:5px 8px;text-align:right}td.nt{color:var(--er);font-size:.82rem}
 .note{color:var(--mu);font-size:.85rem;margin-top:12px}
 [hidden]{display:none!important}
+.lh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.tab{border-radius:20px;color:var(--mu)}
+.tab[aria-selected=true]{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}
+.nm{display:flex;gap:10px;align-items:end}.nm label{flex:1}
+.lk{border:0;background:none;color:var(--ac);padding:0;text-decoration:underline}
 </style>
 </head>
 <body>
 <main>
 <h1>เครื่องคิดเลขสินเชื่อ</h1>
 <p class="sub">ใส่ข้อมูลตามสัญญาที่ได้รับ แล้วกรอกยอดที่จ่ายจริงในแต่ละงวด ระบบจะแยกให้ว่าเข้าดอกเบี้ยเท่าไร เข้าเงินต้นเท่าไร และเหลือหนี้เท่าไร ข้อมูลบันทึกในเบราว์เซอร์เครื่องนี้อัตโนมัติ</p>
+
+<section class="card" id="loans">
+ <div class="lh"><h2 style="margin:0">สินเชื่อของฉัน <span id="cnt" style="font-weight:400;color:var(--mu)"></span></h2><button type="button" id="addL">+ เพิ่มสินเชื่อ</button></div>
+ <div id="tabs" role="tablist"></div>
+ <div class="nm"><label>ชื่อสินเชื่อ (เช่น สินเชื่อรถ, สินเชื่อบ้าน)<input id="lname"></label><button type="button" id="delL">ลบสินเชื่อนี้</button></div>
+ <details open style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">ภาพรวมทุกสินเชื่อ</summary>
+  <div class="tw" style="margin-top:10px;max-height:none"><table style="min-width:600px"><thead><tr><th style="text-align:left">ชื่อ</th><th>ประเภท</th><th>ยอดกู้</th><th>ค่างวดงวดแรก</th><th>ดอกเบี้ยรวม</th><th>ปิดหนี้ใน</th></tr></thead><tbody id="ovb"></tbody></table></div>
+  <p class="note">คลิกชื่อสินเชื่อเพื่อสลับไปแก้ไข แถวรวมคิดจากรายการที่กรอกข้อมูลครบ ค่างวดรวมคือผลรวมค่างวดงวดแรกของแต่ละรายการ</p>
+ </details>
+</section>
 
 <section class="card" id="form">
  <div class="grid">
@@ -69,7 +84,7 @@ td input{width:118px;margin:0;padding:5px 8px;text-align:right}td.nt{color:var(-
   <dl id="sum"></dl>
  </div>
  <div class="card">
-  <div class="ex"><button type="button" id="csv">ดาวน์โหลด CSV</button><button type="button" id="reset">ล้างข้อมูลทั้งหมด</button></div>
+  <div class="ex"><button type="button" id="csv">ดาวน์โหลด CSV</button><button type="button" id="reset">ล้างข้อมูลสินเชื่อนี้</button></div>
   <div class="tw"><table><thead><tr><th>งวด</th><th>วันที่ชำระ</th><th>เรต %</th><th>ยอดต้นงวด</th><th>ค่างวด/จ่ายจริง</th><th>เข้าดอกเบี้ย</th><th>เข้าเงินต้น</th><th>ยอดคงเหลือ</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   <p class="note">แถวที่ไฮไลต์คืองวดที่คุณแก้ข้อมูล วิธีรายเดือนคิดดอกเบี้ยจากยอดต้นงวด × เรต ÷ 12 โดยวันที่ที่แก้ไม่มีผลต่อดอกเบี้ย ถ้าผู้ให้สินเชื่อคิดตามจำนวนวันจริง ให้เลือกวิธีรายวัน ตัวเลขอาจต่างจากใบแจ้งหนี้เล็กน้อย ให้ยึดตัวเลขของผู้ให้สินเชื่อเป็นหลัก</p>
  </div>
@@ -84,11 +99,17 @@ class LE extends Error{}
 const pmt=(b,r,n)=>r===0?b/n:b*r/(1-Math.pow(1+r,-n));
 function nper(b,r,p){if(r===0)return b/p;const x=1-r*b/p;if(x<=0)throw new LE('ค่างวดน้อยกว่าหรือเท่ากับดอกเบี้ย เมื่อใช้เรตใหม่ — กรอกค่างวดใหม่ให้สูงขึ้น');return -Math.log(x)/Math.log(1+r)}
 
-const KEY='loan-contract-v1';
-let S={method:'m',loanDate:'',dates:{},type:'fixed',fixedVal:0,principal:45000,rate:10,termVal:36,unit:'m',inst:0,start:'',rates:{},pays:{}};
-try{const t=localStorage.getItem(KEY);if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}
+const KEY='loan-multi-v1',OLD='loan-contract-v1';
+const mk=()=>({name:'',method:'m',loanDate:'',dates:{},type:'fixed',fixedVal:0,principal:'',rate:'',termVal:'',unit:'y',inst:0,start:'',rates:{},pays:{}});
+let LOANS=[],CUR=0;
+try{const t=localStorage.getItem(KEY);
+ if(t){const o=JSON.parse(t);LOANS=o.loans.map(l=>Object.assign(mk(),l));CUR=Math.max(0,Math.min(o.cur||0,LOANS.length-1))}
+ else{const t0=localStorage.getItem(OLD);if(t0)LOANS=[Object.assign(mk(),JSON.parse(t0))]}}catch(e){}
+if(!LOANS.length)LOANS=[Object.assign(mk(),{principal:45000,rate:10,termVal:36,unit:'m'})];
+LOANS.forEach((l,i)=>{if(!l.name)l.name='สินเชื่อ '+(i+1)});
+let S=LOANS[CUR];
 
-function setForm(){$('method').value=S.method;$('loand').value=S.loanDate;$('type').value=S.type;$('fixedv').value=S.fixedVal||'';$('principal').value=S.principal;$('rate').value=S.rate;$('term').value=S.termVal;$('unit').value=S.unit;$('inst').value=S.inst||'';$('start').value=S.start}
+function setForm(){$('method').value=S.method;$('loand').value=S.loanDate;$('type').value=S.type;$('fixedv').value=S.fixedVal||'';$('principal').value=S.principal||'';$('rate').value=(S.principal||S.rate)?S.rate:'';$('term').value=S.termVal||'';$('unit').value=S.unit;$('inst').value=S.inst||'';$('start').value=S.start}
 function readForm(){S.method=$('method').value;S.loanDate=$('loand').value;const g=id=>$(id).value.trim().replace(/,/g,'');S.type=$('type').value;S.fixedVal=g('fixedv')===''?0:Number(g('fixedv'));
  S.principal=Number(g('principal'));S.rate=Number(g('rate'));S.termVal=Number(g('term'));S.unit=$('unit').value;S.inst=g('inst')===''?0:Number(g('inst'));S.start=$('start').value}
 
@@ -138,7 +159,7 @@ function sim(n,use){
 let ROWS=[];
 function render(){
  readForm();ui();const er=$('err');
- if($('principal').value.trim()===''){er.style.display='none';$('out').hidden=true;ROWS=[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}return}
+ if($('principal').value.trim()===''){er.style.display='none';$('out').hidden=true;ROWS=[];save();drawLoans();return}
  const a=document.activeElement,fk=a&&a.dataset&&a.dataset.k?[a.dataset.k,a.dataset.m,a.selectionStart]:null;
  try{
   const n=Math.round(S.termVal*(S.unit==='y'?12:1)*1e6)/1e6;
@@ -159,7 +180,7 @@ function render(){
  }catch(x){
   if(!(x instanceof LE))throw x;
   er.textContent=x.message;er.style.display='block';ROWS=[];$('out').hidden=true}
- try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+ save();drawLoans();}
 
 $('form').addEventListener('input',render);
 $('tb').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(k==='d')return;const m=+t.dataset.m,v=t.value.trim().replace(/,/g,''),o=k==='r'?S.rates:S.pays;
@@ -172,11 +193,33 @@ $('tb').addEventListener('change',e=>{const t=e.target;if(t.dataset.k!=='d')retu
 $('csv').onclick=()=>{if(!ROWS.length)return;
  const h=['งวดที่','วันที่','เรต(%)','ยอดต้นงวด','ค่างวด/จ่ายจริง','เข้าดอกเบี้ย','เข้าเงินต้น','ยอดคงเหลือ'];
  const t='\ufeff'+[h,...ROWS.map(r=>[r.m,fmt(r.date),r.rate,r.open,r.pay,r.it,r.pr,r.cl])].map(l=>l.join(',')).join('\r\n');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download='contract-schedule.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('reset').onclick=()=>{if(confirm('ล้างข้อมูลสัญญาและยอดจ่ายทั้งหมด?')){
- S={method:'m',loanDate:'',dates:{},type:'fixed',fixedVal:0,principal:'',rate:'',termVal:'',unit:'y',inst:0,start:'',rates:{},pays:{}};
- try{localStorage.removeItem(KEY)}catch(e){}
- setForm();render();$('principal').focus()}};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));a.download=(S.name||'loan').replace(/[\\/:*?"<>|]/g,'_')+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('reset').onclick=()=>{if(confirm('ล้างข้อมูลของ "'+S.name+'" ทั้งหมด?')){
+ LOANS[CUR]=Object.assign(mk(),{name:S.name});S=LOANS[CUR];setForm();render();$('principal').focus()}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({loans:LOANS,cur:CUR}))}catch(e){}};
+const TN={fixed:'Fixed',floating:'Floating',hybrid:'Hybrid',flat:'Flat'};
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function overview(){
+ return LOANS.map(l=>{const keep=S;S=l;
+  try{const n=Math.round(l.termVal*(l.unit==='y'?12:1)*1e6)/1e6,r=sim(n,true);
+   return{l,ok:1,pr:rd(+l.principal),pay:r[0].plan,ti:rd(r.reduce((a,x)=>a+x.it,0)),np:r.length}}
+  catch(e){if(!(e instanceof LE))throw e;return{l,ok:0}}
+  finally{S=keep}})}
+function drawLoans(){
+ $('cnt').textContent='(สร้างแล้ว '+LOANS.length+' รายการ)';
+ $('tabs').innerHTML=LOANS.map((l,i)=>'<button type="button" role="tab" class="tab" data-i="'+i+'" aria-selected="'+(i===CUR)+'">'+esc(l.name||'สินเชื่อ '+(i+1))+'</button>').join('');
+ if(document.activeElement!==$('lname'))$('lname').value=S.name;
+ const ov=overview(),ok=ov.filter(r=>r.ok),sm=k=>f(rd(ok.reduce((a,r)=>a+r[k],0)));
+ $('ovb').innerHTML=ov.map((r,i)=>'<tr><td style="text-align:left"><button type="button" class="lk" data-i="'+i+'">'+esc(r.l.name)+'</button></td><td>'+(TN[r.l.type]||'')+'</td>'
+  +(r.ok?'<td>'+f(r.pr)+'</td><td>'+f(r.pay)+'</td><td>'+f(r.ti)+'</td><td>'+r.np+' งวด</td>':'<td colspan="4" style="text-align:left;color:var(--mu)">ยังกรอกข้อมูลไม่ครบ</td>')+'</tr>').join('')
+  +(LOANS.length>1&&ok.length?'<tr style="font-weight:600"><td style="text-align:left">รวม '+ok.length+' รายการ</td><td></td><td>'+sm('pr')+'</td><td>'+sm('pay')+'</td><td>'+sm('ti')+'</td><td></td></tr>':'')}
+function switchTo(i){CUR=i;S=LOANS[i];setForm();render()}
+$('tabs').onclick=$('ovb').onclick=e=>{const b=e.target.closest('button');if(b)switchTo(+b.dataset.i)};
+$('lname').oninput=()=>{S.name=$('lname').value;save();drawLoans()};
+$('addL').onclick=()=>{LOANS.push(Object.assign(mk(),{name:'สินเชื่อ '+(LOANS.length+1)}));switchTo(LOANS.length-1);$('principal').focus()};
+$('delL').onclick=()=>{
+ if(LOANS.length===1){alert('ต้องมีสินเชื่ออย่างน้อย 1 รายการ ถ้าต้องการเริ่มใหม่ ให้ใช้ปุ่ม "ล้างข้อมูลสินเชื่อนี้"');return}
+ if(confirm('ลบ "'+S.name+'" ถาวร?')){LOANS.splice(CUR,1);switchTo(Math.min(CUR,LOANS.length-1))}};
 setForm();render();
 </script>
 </body>
